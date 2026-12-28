@@ -1,0 +1,613 @@
+mmary: "A Winter Update chegou no dia 12 de dezembro e fica até 31 de dezembro de 2026: mapa Freeplay de Londres com pista de gelo, moeda Snowflakes, minigames de patinação e entrega de presentes, e o código novo SNOWBALL, que dá um cachorrinho.",
+          sourceName: "OofWiki",
+          sourceUrl: "https://oofwiki.com/dress-to-impress/updates"
+        },
+        {
+          title: "Calendário do advento com 15 presentinhos",
+          summary: "São 15 dias de calendário: todo dia uma boneca Lana elfa fica escondida no lobby ou no vestiário, e clicar nela dá o presente do dia. Quem abrir todos os dias ganha um bônus no final.",
+          sourceName: "wiki do DTI",
+          sourceUrl: "https://dti-dress-to-impress.fandom.com/wiki/Winter/2026"
+        },
+        {
+          title: "Peças novas grátis e 9 penteados novos",
+          summary: "Chegaram peças grátis no vestiário, como jaqueta puffer, cachecol, calça bootcut e bolsa dobrada. O conjunto Sailor foi refeito, voltaram o chapéu e a pelúcia de pinguim, e ainda tem 14 itens VIP novos.",
+          sourceName: "OofWiki",
+          sourceUrl: "https://oofwiki.com/dress-to-impress/updates"
+        },
+        {
+          title: "Menus novos e mais espaço pra guardar looks",
+          summary: "Os menus das cabines, do cabelo e das cores mudaram. Agora dá pra guardar 100 padrões (antes eram 20) e 40 roupas salvas (antes eram 35).",
+          sourceName: "wiki do DTI",
+          sourceUrl: "https://dti-dress-to-impress.fandom.com/wiki/Winter/2026"
+        },
+        {
+          title: "Missão de inverno antiga voltou + urso polar",
+          summary: "A missão de inverno de 2024 voltou no dia 17 de dezembro no evento Giftsplosion do Roblox. E desde o dia 20, juntando 5 ou mais pessoas dá pra virar a pista de gelo do Freeplay e libertar um urso polar, que dá item e emblema.",
+          sourceName: "OofWiki",
+          sourceUrl: "https://oofwiki.com/dress-to-impress/updates"
+        }
+      ];
+
+      var PERGUNTAS_RAPIDAS = [
+        "Quais são os códigos novos do jogo?",
+        "O que chegou de novo no Dress to Impress?",
+        "Me dá uma dica de look pra ganhar 5 estrelas",
+        "Como resgato um código no jogo?"
+      ];
+
+      var FANDOM_API = "https://dti-dress-to-impress.fandom.com/api.php";
+      var FANDOM_WIKI = "https://dti-dress-to-impress.fandom.com/wiki/";
+
+      /* ---------- guardado no navegador (neste aparelho) ---------- */
+      function lerGuardado(chave, padrao) {
+        try {
+          var v = window.localStorage.getItem(chave);
+          return v ? JSON.parse(v) : padrao;
+        } catch (e) { return padrao; }
+      }
+      function guardar(chave, valor) {
+        try { window.localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) { /* sem guardar */ }
+      }
+      var resgatados = lerGuardado("dti-resgatados", {});
+      var codigosVistos = lerGuardado("dti-codigos-vistos", null);
+
+      /* ---------- utilidades ---------- */
+      function el(tag, cls, texto) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (texto != null) n.textContent = texto;
+        return n;
+      }
+      var ICONE_COPIAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+      var ICONE_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+      var ICONE_PRESENTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13M12 8a3 3 0 1 1 3-3c0 2-3 3-3 3zm0 0a3 3 0 1 0-3-3c0 2 3 3 3 3z"/></svg>';
+      var ICONE_EXTERNO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>';
+
+      function mostrarAviso(texto) {
+        var n = document.getElementById("notice");
+        n.textContent = texto;
+        n.hidden = !texto;
+      }
+
+      function fetchComTempo(url, opcoes, tempoMs) {
+        var ctrl = ("AbortController" in window) ? new AbortController() : null;
+        var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, tempoMs) : null;
+        var opts = opcoes || {};
+        if (ctrl) opts.signal = ctrl.signal;
+        return fetch(url, opts).then(function (res) {
+          if (timer) clearTimeout(timer);
+          return res;
+        }, function (err) {
+          if (timer) clearTimeout(timer);
+          throw err;
+        });
+      }
+
+      /* ---------- códigos ---------- */
+      var listaCodigos = CODIGOS.slice();
+
+      function renderCodigos() {
+        var ul = document.getElementById("codes");
+        ul.innerHTML = "";
+        listaCodigos.forEach(function (item) {
+          var li = el("li", "code-card" + (resgatados[item.code] ? " redeemed" : ""));
+          if (item.isNew) li.appendChild(el("span", "badge-new", "Novo!"));
+
+          var main = el("div", "code-main");
+          if (item.img) {
+            var img = el("img", "code-img");
+            img.src = item.img;
+            img.alt = "Foto do item que o código " + item.code + " dá: " + item.reward;
+            img.loading = "lazy";
+            img.onerror = function () {
+              var caixa = el("div", "code-noimg");
+              caixa.innerHTML = ICONE_PRESENTE;
+              caixa.appendChild(el("span", null, item.reward));
+              img.replaceWith(caixa);
+            };
+            main.appendChild(img);
+          } else {
+            var caixa2 = el("div", "code-noimg");
+            caixa2.innerHTML = ICONE_PRESENTE;
+            caixa2.appendChild(el("span", null, item.reward));
+            main.appendChild(caixa2);
+          }
+          var textos = el("div");
+          textos.style.minWidth = "0";
+          textos.appendChild(el("p", "code-name", item.code));
+          textos.appendChild(el("p", "code-reward", item.reward));
+          main.appendChild(textos);
+          li.appendChild(main);
+
+          var acoes = el("div", "code-actions");
+          var btnCopiar = el("button", "btn-copy");
+          btnCopiar.type = "button";
+          btnCopiar.setAttribute("aria-label", "Copiar o código " + item.code);
+          btnCopiar.innerHTML = ICONE_COPIAR + "<span>Copiar código</span>";
+          btnCopiar.addEventListener("click", function () { copiarCodigo(item.code, btnCopiar); });
+          acoes.appendChild(btnCopiar);
+
+          var jaTem = !!resgatados[item.code];
+          var btnResgatado = el("button", "btn-redeemed");
+          btnResgatado.type = "button";
+          btnResgatado.setAttribute("aria-pressed", jaTem ? "true" : "false");
+          btnResgatado.setAttribute("aria-label", jaTem
+            ? "Desmarcar o código " + item.code + " como resgatado"
+            : "Marcar o código " + item.code + " como já resgatado");
+          btnResgatado.innerHTML = (jaTem ? ICONE_CHECK : "") + "<span>" + (jaTem ? "Já resgatei" : "Já resgatei?") + "</span>";
+          btnResgatado.addEventListener("click", function () {
+            if (resgatados[item.code]) delete resgatados[item.code];
+            else resgatados[item.code] = true;
+            guardar("dti-resgatados", resgatados);
+            renderCodigos();
+          });
+          acoes.appendChild(btnResgatado);
+          li.appendChild(acoes);
+          ul.appendChild(li);
+        });
+      }
+
+      function copiarCodigo(code, btn) {
+        function pronto() {
+          btn.innerHTML = ICONE_CHECK + "<span>Copiado!</span>";
+          setTimeout(function () { btn.innerHTML = ICONE_COPIAR + "<span>Copiar código</span>"; }, 2000);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(pronto, function () { copiarReserva(code); pronto(); });
+        } else {
+          copiarReserva(code);
+          pronto();
+        }
+      }
+      function copiarReserva(code) {
+        var ta = document.createElement("textarea");
+        ta.value = code;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); } catch (e) { /* segue */ }
+        ta.remove();
+      }
+
+      /* Foto real do item de um código novo, direto da wiki do jogo. */
+      function buscarFotoDoItem(nomeItem) {
+        var urlPagina = FANDOM_API + "?action=parse&page=" + encodeURIComponent(nomeItem) +
+          "&prop=wikitext&format=json&origin=*";
+        return fetchComTempo(urlPagina, null, 15000)
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            var wt = (data.parse && data.parse.wikitext && data.parse.wikitext["*"]) || "";
+            var m = wt.match(/\|\s*image\s*=\s*([^\n|}]+)/i);
+            if (!m) return null;
+            var arquivo = m[1].trim().replace(/^File:/i, "");
+            var urlInfo = FANDOM_API + "?action=query&titles=" + encodeURIComponent("File:" + arquivo) +
+              "&prop=imageinfo&iiprop=url&iiurlwidth=360&format=json&origin=*";
+            return fetchComTempo(urlInfo, null, 15000)
+              .then(function (r) { return r.json(); })
+              .then(function (info) {
+                var pages = (info.query && info.query.pages) || {};
+                for (var k in pages) {
+                  var ii = pages[k].imageinfo && pages[k].imageinfo[0];
+                  if (ii && ii.thumburl) return ii.thumburl;
+                }
+                return null;
+              });
+          })
+          .catch(function () { return null; });
+      }
+
+      /* Ao abrir (e no botão), confere na wiki do jogo se chegou código
+         novo. Se a busca falhar, ficam os códigos já na página, com a
+         data deles. */
+      var conferindo = false;
+      function conferirCodigos(manual) {
+        if (conferindo) return;
+        conferindo = true;
+        var btn = document.getElementById("refresh-btn");
+        var icone = document.getElementById("refresh-icon");
+        var status = document.getElementById("codes-status");
+        btn.disabled = true;
+        btn.querySelector("span").textContent = "Buscando…";
+        icone.classList.add("spin");
+        if (manual) status.textContent = "Buscando códigos na wiki do jogo…";
+
+        var url = FANDOM_API + "?action=parse&page=Codes&prop=wikitext&format=json&origin=*";
+        fetchComTempo(url, null, 20000)
+          .then(function (r) {
+            if (!r.ok) throw new Error("wiki respondeu " + r.status);
+            return r.json();
+          })
+          .then(function (data) {
+            var wt = (data.parse && data.parse.wikitext && data.parse.wikitext["*"]) || "";
+            var corte = wt.search(/==\s*Expired/i);
+            var ativos = corte >= 0 ? wt.slice(0, corte) : wt;
+            var achados = [];
+            var re = /\{\{CopyText\|([A-Z0-9_]{3,30})\}\}/g;
+            var m;
+            while ((m = re.exec(ativos)) !== null) {
+              var code = m[1];
+              if (achados.some(function (a) { return a.code === code; })) continue;
+              var resto = ativos.slice(m.index + m[0].length);
+              var linha = resto.split(/\n\|-/)[0] || "";
+              var itens = [];
+              var reItem = /\[\[(?!Category:|File:)([^\]|#]+)/g;
+              var mi;
+              while ((mi = reItem.exec(linha)) !== null) itens.push(mi[1].trim());
+              achados.push({ code: code, itens: itens });
+            }
+            if (achados.length < 5) throw new Error("poucos códigos na wiki");
+
+            var conhecidos = {};
+            CODIGOS.forEach(function (c) { conhecidos[c.code] = c; });
+            var vistosAntes = codigosVistos || CODIGOS.map(function (c) { return c.code; });
+            var novos = [];
+            var novaLista = achados.map(function (a) {
+              var conhecido = conhecidos[a.code];
+              if (conhecido) {
+                return { code: a.code, reward: conhecido.reward, img: conhecido.img, isNew: !!conhecido.isNew };
+              }
+              var ehNovo = vistosAntes.indexOf(a.code) < 0;
+              if (ehNovo) novos.push(a.code);
+              return {
+                code: a.code,
+                reward: a.itens.length ? a.itens.join(", ") : "Item grátis do jogo",
+                img: null,
+                isNew: ehNovo,
+                primeiroItem: a.itens[0] || null
+              };
+            });
+            /* Código conhecido que a wiki não listou desta vez continua
+               na página (a wiki pode atrasar a lista). */
+            CODIGOS.forEach(function (c) {
+              if (!novaLista.some(function (n) { return n.code === c.code; })) novaLista.push(c);
+            });
+            listaCodigos = novaLista;
+            codigosVistos = listaCodigos.map(function (c) { return c.code; });
+            guardar("dti-codigos-vistos", codigosVistos);
+            renderCodigos();
+
+            var agora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+            status.textContent = "Atualizado hoje às " + agora + ", direto da wiki do jogo — atualiza sozinho quando você abre a página.";
+            if (novos.length) {
+              mostrarAviso("Chegou código novo: " + novos.join(", ") + "! Já tá aqui embaixo com o selo NOVO — resgata logo, porque código pode expirar.");
+            } else if (manual) {
+              mostrarAviso("Pronto! Códigos conferidos na wiki do jogo.");
+            }
+
+            /* Foto do item dos códigos novos, da wiki (no máximo 4). */
+            listaCodigos.filter(function (c) { return !c.img && c.primeiroItem; }).slice(0, 4)
+              .forEach(function (c) {
+                buscarFotoDoItem(c.primeiroItem).then(function (foto) {
+                  if (foto) { c.img = foto; renderCodigos(); }
+                });
+              });
+          })
+          .catch(function () {
+            status.textContent = "Mostrando os códigos conferidos em " + DATA_DOS_CODIGOS + " — não consegui conferir na wiki agora, tenta o botão daqui a pouquinho.";
+            if (manual) {
+              mostrarAviso("Ops, não consegui buscar na wiki do jogo agora. Os códigos da página continuam aqui — tenta de novo daqui a pouquinho.");
+            }
+          })
+          .then(function () {
+            conferindo = false;
+            btn.disabled = false;
+            btn.querySelector("span").textContent = "Atualizar agora";
+            icone.classList.remove("spin");
+          });
+      }
+
+      /* ---------- novidades ---------- */
+      function renderNovidades() {
+        var ul = document.getElementById("news");
+        NOVIDADES.forEach(function (n) {
+          var li = el("li");
+          li.appendChild(el("h3", null, n.title));
+          li.appendChild(el("p", null, n.summary));
+          var a = el("a", null);
+          a.href = n.sourceUrl;
+          a.target = "_blank";
+          a.rel = "noreferrer";
+          a.innerHTML = "Ver em " + n.sourceName + " " + ICONE_EXTERNO;
+          li.appendChild(a);
+          ul.appendChild(li);
+        });
+      }
+
+      /* ---------- IA que responde aqui dentro ---------- */
+      var REGRAS_IA =
+        "Você é a IA do DTI, uma ajudante carinhosa do jogo Dress to Impress do Roblox. " +
+        "Responda sempre em português brasileiro simples e direto, de forma normal, como para qualquer pessoa que joga. " +
+        "Nunca chame a pessoa pelo nome e nunca use nome próprio para se dirigir a ela: responda sem nome, igual para todo mundo. " +
+        "Use SOMENTE as informações das fontes fornecidas: nunca invente código, data, item, preço ou novidade. " +
+        "Códigos do jogo devem ser copiados exatamente como aparecem nas fontes, com maiúsculas, números e underline iguais. " +
+        "Se as fontes não responderem, diga com sinceridade que não achou e sugira outra pergunta.";
+
+      /* IA externa gratuita, sem login e sem chave, chamada direto do
+         navegador. Se uma rota falhar ou bater no limite, tenta a próxima. */
+      var ROTAS_IA = [
+        { url: "https://api.kilo.ai/api/gateway/chat/completions", model: "kilo-auto/free", tempo: 90000 },
+        { url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", model: "Mistral-Small-3.2-24B-Instruct-2506", tempo: 45000 },
+        { url: "https://api.kilo.ai/api/gateway/chat/completions", model: "upstage/solar-mini-4-5-free", tempo: 60000 }
+      ];
+
+      function chamarIa(prompt, indice) {
+        indice = indice || 0;
+        if (indice >= ROTAS_IA.length) {
+          return Promise.reject(new Error("sem-rota"));
+        }
+        var rota = ROTAS_IA[indice];
+        return fetchComTempo(rota.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: rota.model, messages: [{ role: "user", content: prompt }] })
+        }, rota.tempo)
+          .then(function (res) {
+            if (!res.ok) throw new Error("rota respondeu " + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            var texto = ((data.choices && data.choices[0] && data.choices[0].message &&
+              data.choices[0].message.content) || "")
+              .replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+            if (!texto) throw new Error("resposta vazia");
+            return texto;
+          })
+          .catch(function () { return chamarIa(prompt, indice + 1); });
+      }
+
+      var PT_EN = {
+        estrela: "stars", estrelas: "stars", ganhar: "win", dica: "tips", dicas: "tips",
+        look: "outfit", roupa: "outfit", roupas: "items", cabelo: "hair", vestido: "dress",
+        dinheiro: "currency", moeda: "currency", moedas: "currency", tema: "theme", temas: "themes",
+        pose: "poses", poses: "poses", maquiagem: "makeup", novo: "update", nova: "update",
+        novidade: "update", novidades: "update", atualizacao: "update", "atualização": "update",
+        evento: "event", gratis: "free", "grátis": "free", codigo: "codes", "código": "codes",
+        codigos: "codes", "códigos": "codes", resgatar: "redeem", como: "", onde: "", qual: "",
+        quais: "", para: "", pra: "", jogo: "", dress: "", impress: "", dti: "", roblox: ""
+      };
+
+      function termosWiki(pergunta) {
+        var palavras = pergunta.toLowerCase().replace(/[?!.,;:]/g, " ").split(/\s+/)
+          .map(function (w) { return (w in PT_EN) ? PT_EN[w] : w; })
+          .filter(function (w) { return w.length > 2; });
+        var unicas = [];
+        palavras.forEach(function (w) { if (unicas.indexOf(w) < 0) unicas.push(w); });
+        return unicas.slice(0, 6).join(" ") || "update";
+      }
+
+      function limparWikitext(wt) {
+        return wt
+          .replace(/\{\{[^{}]*\}\}/g, " ")
+          .replace(/\[\[File:[^\]]*\]\]/gi, " ")
+          .replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, "$2")
+          .replace(/\[\[([^\]]*)\]\]/g, "$1")
+          .replace(/'{2,3}/g, "")
+          .replace(/<[^>]+>/g, " ")
+          .split("\n")
+          .map(function (l) { return l.replace(/\s+/g, " ").trim(); })
+          .filter(function (l) { return l.length > 25; })
+          .join("\n")
+          .slice(0, 3500);
+      }
+
+      /* Fontes da resposta: códigos e novidades da página + busca na wiki
+         do jogo (API pública, direto do navegador). */
+      function buscarFontes(pergunta) {
+        var fontes = [
+          {
+            title: "Códigos que funcionam",
+            source: "códigos da página",
+            url: FANDOM_WIKI + "Codes",
+            text: listaCodigos.map(function (c) {
+              return c.code + " — " + c.reward + (c.isNew ? " (NOVO)" : "");
+            }).join("\n") +
+              "\nPara resgatar: tocar no ícone da bolsinha do lado esquerdo da tela, colar o código e tocar em Redeem."
+          },
+          {
+            title: "Novidades recentes do jogo",
+            source: "novidades da página",
+            url: "https://oofwiki.com/dress-to-impress/updates",
+            text: NOVIDADES.map(function (n) { return n.title + ": " + n.summary; }).join("\n")
+          }
+        ];
+        var urlBusca = FANDOM_API + "?action=query&list=search&srsearch=" +
+          encodeURIComponent(termosWiki(pergunta)) + "&format=json&srlimit=4&origin=*";
+        return fetchComTempo(urlBusca, null, 15000)
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            var titulos = ((data.query && data.query.search) || [])
+              .map(function (s) { return s.title; }).slice(0, 2);
+            return Promise.all(titulos.map(function (titulo) {
+              var url = FANDOM_API + "?action=parse&page=" + encodeURIComponent(titulo) +
+                "&prop=wikitext&format=json&origin=*";
+              return fetchComTempo(url, null, 15000)
+                .then(function (r) { return r.json(); })
+                .then(function (pagina) {
+                  var texto = limparWikitext(
+                    (pagina.parse && pagina.parse.wikitext && pagina.parse.wikitext["*"]) || "");
+                  if (texto.length < 150) return null;
+                  return {
+                    title: (pagina.parse && pagina.parse.title) || titulo,
+                    source: "wiki do DTI",
+                    url: FANDOM_WIKI + encodeURIComponent(titulo.replace(/ /g, "_")),
+                    text: texto
+                  };
+                })
+                .catch(function () { return null; });
+            }));
+          })
+          .then(function (daWiki) {
+            return fontes.concat(daWiki.filter(Boolean));
+          })
+          .catch(function () { return fontes; });
+      }
+
+      /* ---------- conversa ---------- */
+      var conversa = [];
+      var perguntando = false;
+
+      function renderConversa(pendente) {
+        var secao = document.getElementById("chat-section");
+        var chat = document.getElementById("chat");
+        var tools = document.getElementById("chat-tools");
+        secao.hidden = !(conversa.length || pendente);
+        chat.innerHTML = "";
+        conversa.forEach(function (m) {
+          if (m.role === "user") {
+            chat.appendChild(el("p", "bubble-user", m.text));
+          } else {
+            var bolha = el("div", "bubble-ai");
+            bolha.appendChild(el("p", null, m.text));
+            if (m.sources && m.sources.length) {
+              var fontes = el("p", "sources");
+              fontes.appendChild(el("span", null, "Onde eu achei:"));
+              m.sources.forEach(function (s) {
+                var a = el("a", null);
+                a.href = s.url;
+                a.target = "_blank";
+                a.rel = "noreferrer";
+                a.innerHTML = "";
+                a.appendChild(document.createTextNode(s.source || s.title));
+                var icone = el("span");
+                icone.innerHTML = ICONE_EXTERNO;
+                a.appendChild(icone.firstChild);
+                fontes.appendChild(a);
+              });
+              bolha.appendChild(fontes);
+            }
+            chat.appendChild(bolha);
+          }
+        });
+        if (pendente) {
+          chat.appendChild(el("p", "bubble-user", pendente));
+          var espera = el("div", "bubble-ai bubble-wait");
+          espera.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L19.7 10l-5.8 1.9L12 17.7l-1.9-5.8L4.3 10l5.8-1.9z"/></svg>';
+          espera.appendChild(el("span", null, "Buscando nos sites do jogo e preparando sua resposta…"));
+          chat.appendChild(espera);
+        }
+        tools.innerHTML = "";
+        if (conversa.length && !pendente) {
+          var btnLimpar = el("button", "clear-btn");
+          btnLimpar.type = "button";
+          btnLimpar.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg><span>Apagar conversa</span>';
+          btnLimpar.addEventListener("click", function () {
+            tools.innerHTML = "";
+            var confirma = el("span", "confirm");
+            confirma.appendChild(el("span", null, "Apagar tudo?"));
+            var sim = el("button", "yes", "Sim, apagar");
+            sim.type = "button";
+            sim.addEventListener("click", function () {
+              conversa = [];
+              renderConversa(null);
+            });
+            var nao = el("button", "no", "Não");
+            nao.type = "button";
+            nao.addEventListener("click", function () { renderConversa(null); });
+            confirma.appendChild(sim);
+            confirma.appendChild(nao);
+            tools.appendChild(confirma);
+          });
+          tools.appendChild(btnLimpar);
+        }
+        if (pendente) {
+          chat.lastChild.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      }
+
+      function hojePt() {
+        return new Date().toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+      }
+
+      function perguntar(pergunta) {
+        if (perguntando) return;
+        perguntando = true;
+        var btn = document.getElementById("ask-btn");
+        var erro = document.getElementById("ask-error");
+        erro.hidden = true;
+        btn.disabled = true;
+        btn.querySelector("span").textContent = "Buscando…";
+        renderConversa(pergunta);
+
+        buscarFontes(pergunta)
+          .then(function (fontes) {
+            var fontesTexto = fontes.map(function (s, i) {
+              return "[" + i + "] " + s.title + " (" + s.source + ")\n" + s.text;
+            }).join("\n\n");
+            var prompt = REGRAS_IA + "\n\nHoje é " + hojePt() + ".\n\nPergunta: " + pergunta +
+              "\n\nFontes encontradas:\n\n" + fontesTexto +
+              "\n\nResponda a pergunta usando só essas fontes, de forma curta (no máximo uns 4 parágrafos curtos ou uma listinha). " +
+              "Se der códigos, copie cada um exatamente como na fonte, um por linha, com o que ele dá, e avise que código pode expirar. " +
+              "Se for dica de look/tema, dê ideias práticas de peças, cores e cabelo. " +
+              "No final, numa última linha separada, escreva FONTES: seguido dos números das fontes que você usou (ex.: FONTES: 0,2).";
+            return chamarIa(prompt).then(function (bruto) {
+              return { bruto: bruto, fontes: fontes };
+            });
+          })
+          .then(function (r) {
+            var match = r.bruto.match(/\n?FONTES:\s*([\d,\s]+)\s*$/i);
+            var resposta = (match ? r.bruto.slice(0, match.index) : r.bruto).trim();
+            var indices = match
+              ? match[1].split(",").map(function (n) { return Number(n.trim()); })
+              : r.fontes.map(function (_, i) { return i; });
+            var usadas = [];
+            indices.forEach(function (i) {
+              var s = r.fontes[i];
+              if (s && usadas.indexOf(s) < 0) usadas.push(s);
+            });
+            conversa.push({ role: "user", text: pergunta });
+            conversa.push({
+              role: "ai",
+              text: resposta,
+              sources: usadas.slice(0, 4).map(function (s) {
+                return { title: s.title, url: s.url, source: s.source };
+              })
+            });
+            document.getElementById("pergunta").value = "";
+          })
+          .catch(function () {
+            erro.textContent = "Ops, a IA não respondeu agora — ela tem um limite de uso por vez. Espera uns minutinhos e tenta de novo, tá?";
+            erro.hidden = false;
+          })
+          .then(function () {
+            perguntando = false;
+            btn.disabled = false;
+            btn.querySelector("span").textContent = "Perguntar";
+            renderConversa(null);
+          });
+      }
+
+      /* ---------- início ---------- */
+      var quick = document.getElementById("quick");
+      PERGUNTAS_RAPIDAS.forEach(function (q) {
+        var b = el("button", null, q);
+        b.type = "button";
+        b.addEventListener("click", function () {
+          document.getElementById("pergunta").value = q;
+          perguntar(q);
+        });
+        quick.appendChild(b);
+      });
+
+      document.getElementById("ask-form").addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var q = document.getElementById("pergunta").value.trim();
+        if (!q) {
+          var erro = document.getElementById("ask-error");
+          erro.textContent = "Escreve sua pergunta primeiro, diva.";
+          erro.hidden = false;
+          return;
+        }
+        perguntar(q);
+      });
+
+      document.getElementById("refresh-btn").addEventListener("click", function () {
+        conferirCodigos(true);
+      });
+
+      renderCodigos();
+      renderNovidades();
+      conferirCodigos(false);
+    </script>
+  </body>
+</html>
